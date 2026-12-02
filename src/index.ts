@@ -1,6 +1,12 @@
 import { mnemonicToAccount } from "viem/accounts";
 import { publicClient } from "./client";
-import { createWalletClient, formatEther, http, parseEther } from "viem";
+import {
+  createWalletClient,
+  http,
+  parseEther,
+  parseTransaction,
+  recoverTransactionAddress,
+} from "viem";
 import "dotenv/config";
 import { sepolia } from "viem/chains";
 
@@ -32,23 +38,38 @@ const walletClient = createWalletClient({
 // }
 
 async function main() {
-  const hash = await walletClient.sendTransaction({
+  const transaction = await walletClient.prepareTransactionRequest({
     to: receiver.address,
     value: parseEther("0.001"),
   });
 
-  console.log("TX hash: ", hash);
+  console.log("Prepared transaction:", transaction);
+
+  const signedTransaction = await walletClient.signTransaction({
+    ...transaction,
+    chainId: sepolia.id,
+  });
+
+  const decoded = parseTransaction(signedTransaction);
+
+  const recoveredAddress = await recoverTransactionAddress({
+    serializedTransaction: signedTransaction,
+  });
+
+  console.log("Decoded transaction: ", decoded);
+  console.log("Recovered sender: ", recoveredAddress);
+  console.log("Actual sender: ", walletClient.account.address);
+  // b
+  const hash = await publicClient.sendRawTransaction({
+    serializedTransaction: signedTransaction,
+  });
+
+  console.log("Transaction hash:", hash);
 
   const receipt = await publicClient.waitForTransactionReceipt({
     hash,
   });
 
   console.log("Status: ", receipt.status);
-
-  const balance = await publicClient.getBalance({
-    address: receiver.address,
-  });
-
-  console.log("Receiver balance: ", formatEther(balance), "ETH");
 }
 main().catch(console.error);
