@@ -1,21 +1,54 @@
 import { mnemonicToAccount } from "viem/accounts";
 import { publicClient } from "./client";
-import { formatEther } from "viem";
-import "dotenv/config"
+import { createWalletClient, formatEther, http, parseEther } from "viem";
+import "dotenv/config";
+import { sepolia } from "viem/chains";
 
-const mnemonic = process.env.MNEMONIC
-const account = mnemonicToAccount(mnemonic, {
-})
-console.log("Recovery phrase: ", mnemonic)
-console.log("Wallet address:", account.address);
-console.log("Public key:", account.publicKey);
+const env = process.env.ENV;
+const mnemonic = process.env.MNEMONIC;
 
-async function main() {
-  const balance = await publicClient.getBalance({
-    address: account.address
-  })
-
-  console.log("Balance:", formatEther(balance), "ETH")
+if (!mnemonic) {
+  throw new Error("MNEMONIC is missing");
 }
 
-main()
+const sender = mnemonicToAccount(mnemonic, {
+  addressIndex: 0,
+});
+
+const receiver = mnemonicToAccount(mnemonic, {
+  addressIndex: 1,
+});
+
+const walletClient = createWalletClient({
+  account: sender,
+  chain: sepolia,
+  transport: http(),
+});
+
+// if (env === "DEV") {
+//   console.log("Recovery phrase: ", mnemonic);
+//   console.log("Wallet address:", sender.address);
+//   console.log("Public key:", sender.publicKey);
+// }
+
+async function main() {
+  const hash = await walletClient.sendTransaction({
+    to: receiver.address,
+    value: parseEther("0.001"),
+  });
+
+  console.log("TX hash: ", hash);
+
+  const receipt = await publicClient.waitForTransactionReceipt({
+    hash,
+  });
+
+  console.log("Status: ", receipt.status);
+
+  const balance = await publicClient.getBalance({
+    address: receiver.address,
+  });
+
+  console.log("Receiver balance: ", formatEther(balance), "ETH");
+}
+main().catch(console.error);
