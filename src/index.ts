@@ -9,6 +9,7 @@ import {
 } from "viem";
 import "dotenv/config";
 import { sepolia } from "viem/chains";
+import { Keyring } from "./core/keyring/keyring";
 
 const env = process.env.ENV;
 const mnemonic = process.env.MNEMONIC;
@@ -17,13 +18,10 @@ if (!mnemonic) {
   throw new Error("MNEMONIC is missing");
 }
 
-const sender = mnemonicToAccount(mnemonic, {
-  addressIndex: 0,
-});
+const keyring = new Keyring(mnemonic);
 
-const receiver = mnemonicToAccount(mnemonic, {
-  addressIndex: 1,
-});
+const sender = keyring.getAddress(0);
+const receiver = keyring.getAddress(1);
 
 const walletClient = createWalletClient({
   account: sender,
@@ -39,15 +37,22 @@ const walletClient = createWalletClient({
 
 async function main() {
   const transaction = await walletClient.prepareTransactionRequest({
-    to: receiver.address,
+    type: "eip1559",
+    to: receiver,
     value: parseEther("0.001"),
   });
 
   console.log("Prepared transaction:", transaction);
 
-  const signedTransaction = await walletClient.signTransaction({
-    ...transaction,
+  const signedTransaction = await keyring.signTransaction(0, {
+    type: "eip1559",
     chainId: sepolia.id,
+    to: transaction.to,
+    value: transaction.value,
+    nonce: transaction.nonce,
+    gas: transaction.gas,
+    maxFeePerGas: transaction.maxFeePerGas,
+    maxPriorityFeePerGas: transaction.maxPriorityFeePerGas,
   });
 
   const decoded = parseTransaction(signedTransaction);
